@@ -9,7 +9,7 @@ import Testing
 @testable import SPFKMetadataImage
 
 /// Every field written to photo-sized files, as a template applied to an import saves them.
-@Suite(.tags(.xmp, .slow))
+@Suite(.tags(.xmp, .slow, .exclusive))
 struct ImageXMPMemoryTests {
     private static func makePhoto(in directory: URL) throws -> URL {
         let url = directory.appendingPathComponent("photo.jpg")
