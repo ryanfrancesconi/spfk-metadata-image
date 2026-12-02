@@ -11,6 +11,9 @@ fields, keeps all other metadata in the file, and replaces the file atomically.
 ## Features
 
 - Read and write any format ImageIO can write, including HEIC
+- Write WebP, which ImageIO cannot, by replacing its XMP and EXIF chunks directly and leaving the
+  image data untouched
+- Read XMP packets ImageIO's parser rejects, such as the single-quoted ones exiftool writes
 - `XMPField` clears a field, which a `nil` in `XMPMetadata` cannot express
 - DNG is not writable through ImageIO; use
   [spfk-metadata-xmp](https://github.com/ryanfrancesconi/spfk-metadata-xmp) for it
