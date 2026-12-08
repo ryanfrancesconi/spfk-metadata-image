@@ -15,6 +15,10 @@ fields, keeps all other metadata in the file, and replaces the file atomically.
   image data untouched
 - Read XMP packets ImageIO's parser rejects, such as the single-quoted ones exiftool writes
 - `XMPField` clears a field, which a `nil` in `XMPMetadata` cannot express
+- `StillImageContainers` reads a JPEG's, TIFF's, DNG's or HEIC's XMP, IPTC-IIM and EXIF apart,
+  where every ImageIO view merges them
+- Store a packet byte for byte in a JPEG, TIFF, DNG or HEIC, setting changed fields in the IIM and
+  EXIF copies the file already holds, without re-encoding or moving any other byte
 - DNG is not writable through ImageIO; use
   [spfk-metadata-xmp](https://github.com/ryanfrancesconi/spfk-metadata-xmp) for it
 
