@@ -5,7 +5,7 @@ import PackageDescription
 
 let package = Package(
     name: "spfk-metadata-image",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v15)],
     products: [
         .library(
             name: "SPFKMetadataImage",
