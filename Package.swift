@@ -16,7 +16,7 @@ let package = Package(
         .package(url: "https://github.com/ryanfrancesconi/spfk-base", from: "1.2.3"),
         .package(url: "https://github.com/ryanfrancesconi/spfk-testing", from: "1.1.0"),
         // Test-only: libwebp's muxer is the oracle for the WebP chunk splice.
-        .package(url: "https://github.com/ryanfrancesconi/spfk-webp", from: "1.0.0"),
+        .package(url: "https://github.com/ryanfrancesconi/spfk-webp", from: "2.0.0"),
     ],
     targets: [
         .target(
