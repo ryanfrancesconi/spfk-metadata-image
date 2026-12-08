@@ -2,8 +2,9 @@
 
 import Foundation
 
-/// The items a HEIF file's `meta` box lists (`iinf`) and where their bytes are (`iloc`). Only what
-/// the EXIF and XMP items need: an item stored in one or more extents of the file or of `idat`.
+/// The items a HEIF file's `meta` box lists (`iinf`), where their bytes are (`iloc`), and which
+/// images each describes (`iref` `cdsc`). Only what the EXIF and XMP items need: an item stored in
+/// one or more extents of the file or of `idat`.
 struct HEIFItems {
     struct Item {
         let id: UInt32
@@ -11,6 +12,9 @@ struct HEIFItems {
 
         /// For a `mime` item, its content type.
         let contentType: String?
+
+        /// The items a metadata item describes; empty when it names none.
+        let describes: [UInt32]
 
         /// File offsets.
         let extents: [Range<Int>]
@@ -36,12 +40,29 @@ struct HEIFItems {
 
     let items: [Item]
 
+    /// `pitm`, `nil` when the file names no primary item.
+    let primaryID: UInt32?
+
+    /// The primary image's EXIF item.
     var exif: Item? {
-        items.first { $0.type == "Exif" }
+        primaryMetadata { $0.type == "Exif" }
     }
 
+    /// The primary image's XMP item.
     var xmp: Item? {
-        items.first { $0.type == "mime" && $0.contentType == "application/rdf+xml" }
+        primaryMetadata { $0.type == "mime" && $0.contentType == "application/rdf+xml" }
+    }
+
+    /// The first matching item describing the primary image, else the first describing no item. One
+    /// describing only other images (a gain map, a depth map) is never chosen.
+    private func primaryMetadata(_ matches: (Item) -> Bool) -> Item? {
+        let candidates = items.filter(matches)
+
+        if let primaryID, let item = candidates.first(where: { $0.describes.contains(primaryID) }) {
+            return item
+        }
+
+        return candidates.first { $0.describes.isEmpty }
     }
 
     init(_ data: Data) throws {
@@ -50,6 +71,7 @@ struct HEIFItems {
 
         guard let meta = try reader.boxes(in: 0 ..< data.count).first(where: { $0.type == "meta" }) else {
             items = []
+            primaryID = nil
             return
         }
 
@@ -62,6 +84,13 @@ struct HEIFItems {
             types = try reader.itemTypes(iinf.content)
         }
 
+        primaryID = try children.first { $0.type == "pitm" }.map { try reader.primaryID($0.content) }
+
+        var describes: [UInt32: [UInt32]] = [:]
+        if let iref = children.first(where: { $0.type == "iref" }) {
+            describes = try reader.references("cdsc", in: iref.content)
+        }
+
         guard let iloc = children.first(where: { $0.type == "iloc" }) else {
             items = []
             return
@@ -69,7 +98,10 @@ struct HEIFItems {
 
         items = try reader.locations(iloc.content, idat: idat).compactMap { id, extents, location in
             guard let type = types[id] else { return nil }
-            return Item(id: id, type: type.type, contentType: type.contentType, extents: extents, location: location)
+            return Item(
+                id: id, type: type.type, contentType: type.contentType, describes: describes[id] ?? [],
+                extents: extents, location: location
+            )
         }
     }
 
@@ -162,6 +194,34 @@ extension HEIFItems {
             }
 
             return types
+        }
+
+        /// A `pitm` box's item ID.
+        func primaryID(_ pitm: Range<Int>) throws -> UInt32 {
+            let version = try integer(at: pitm.lowerBound, width: 1)
+            return UInt32(try integer(at: pitm.lowerBound + 4, width: version == 0 ? 2 : 4))
+        }
+
+        /// The `iref` references of `type`, from each item to the items it names.
+        func references(_ type: String, in iref: Range<Int>) throws -> [UInt32: [UInt32]] {
+            let version = try integer(at: iref.lowerBound, width: 1)
+            let idWidth = version == 0 ? 2 : 4
+            var result: [UInt32: [UInt32]] = [:]
+
+            for box in try boxes(in: iref.lowerBound + 4 ..< iref.upperBound) where box.type == type {
+                var cursor = box.content.lowerBound
+                let from = UInt32(try integer(at: cursor, width: idWidth))
+                let count = try integer(at: cursor + idWidth, width: 2)
+                cursor += idWidth + 2
+                guard cursor + count * idWidth <= box.content.upperBound else { throw ParseError.truncated }
+
+                for _ in 0 ..< count {
+                    result[from, default: []].append(UInt32(try integer(at: cursor, width: idWidth)))
+                    cursor += idWidth
+                }
+            }
+
+            return result
         }
 
         func locations(_ iloc: Range<Int>, idat: Range<Int>?) throws -> [(UInt32, [Range<Int>], Location?)] {
