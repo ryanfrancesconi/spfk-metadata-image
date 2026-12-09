@@ -45,4 +45,38 @@ struct TIFFDirectoryEditTests {
             try TIFFDirectoryEdit.removingIFD0Entries([0x010E], from: Data("not a tiff blob".utf8))
         }
     }
+
+    // MARK: - Numeric values
+
+    /// A header and an empty IFD0, in either byte order.
+    private static func emptyTIFF(bigEndian: Bool) -> Data {
+        bigEndian
+            ? Data([0x4D, 0x4D, 0, 42, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0])
+            : Data([0x49, 0x49, 42, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    }
+
+    @Test(arguments: [false, true])
+    func rationalAndShortAreWrittenInTheBlobsByteOrder(bigEndian: Bool) throws {
+        let edited = try #require(try TIFFDirectoryEdit.editingIFD0Entries([
+            0x011A: .rational(numerator: 3001, denominator: 10),
+            0x0112: .short(6),
+        ], in: Self.emptyTIFF(bigEndian: bigEndian)))
+
+        let layout = try TIFFDirectoryEdit.Layout([UInt8](edited), base: 0)
+        let entries = Dictionary(uniqueKeysWithValues: layout.entries.map { (layout.tag(at: $0), $0) })
+
+        let orientation = try #require(entries[0x0112])
+        #expect(layout.integer(at: orientation + 2, width: 2) == 3)
+        #expect(layout.integer(at: orientation + 4, width: 4) == 1)
+        #expect(layout.integer(at: orientation + 8, width: 2) == 6)
+
+        let resolution = try #require(entries[0x011A])
+        #expect(layout.integer(at: resolution + 2, width: 2) == 5)
+        #expect(layout.integer(at: resolution + 4, width: 4) == 1)
+        let value = try #require(layout.value(at: resolution))
+        #expect(Array(value) == layout.encode(3001, width: 4) + layout.encode(10, width: 4))
+
+        let expectedShort: [UInt8] = bigEndian ? [0, 6] : [6, 0]
+        #expect(Array(edited[orientation + 8 ..< orientation + 10]) == expectedShort)
+    }
 }

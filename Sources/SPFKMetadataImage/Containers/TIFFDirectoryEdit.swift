@@ -17,11 +17,46 @@ enum TIFFDirectoryEdit {
         case outOfBounds
     }
 
-    /// An entry's new content. `bytes` are in the blob's byte order and hold `count` values of `type`.
+    /// An entry's new content: `count` values of `type`, resolved to the blob's byte order when written.
     struct Value: Equatable {
+        enum Content: Equatable {
+            /// Already in the blob's byte order.
+            case bytes([UInt8])
+
+            /// Unsigned integers, each `width` bytes, encoded in the blob's byte order.
+            case integers([Int], width: Int)
+        }
+
         let type: UInt16
         let count: Int
-        let bytes: [UInt8]
+        let content: Content
+
+        init(type: UInt16, count: Int, bytes: [UInt8]) {
+            self.init(type: type, count: count, content: .bytes(bytes))
+        }
+
+        init(type: UInt16, count: Int, content: Content) {
+            self.type = type
+            self.count = count
+            self.content = content
+        }
+
+        func bytes(in layout: Layout) -> [UInt8] {
+            switch content {
+            case let .bytes(bytes): bytes
+            case let .integers(values, width): values.flatMap { layout.encode($0, width: width) }
+            }
+        }
+
+        /// RATIONAL (type 5).
+        static func rational(numerator: UInt32, denominator: UInt32) -> Value {
+            Value(type: 5, count: 1, content: .integers([Int(numerator), Int(denominator)], width: 4))
+        }
+
+        /// SHORT (type 3).
+        static func short(_ value: UInt16) -> Value {
+            Value(type: 3, count: 1, content: .integers([Int(value)], width: 2))
+        }
 
         /// NUL-terminated ASCII (type 2), as the descriptive IFD0 tags hold their text.
         static func ascii(_ text: String) -> Value {
@@ -92,7 +127,7 @@ enum TIFFDirectoryEdit {
         var newEntries: [(tag: UInt16, entry: [UInt8])] = kept.map { (layout.tag(at: $0), Array(layout.bytes[$0 ..< $0 + 12])) }
 
         for (tag, value) in sets.sorted(by: { $0.key < $1.key }) {
-            var field = value.bytes
+            var field = value.bytes(in: layout)
             if field.count <= 4 {
                 field += repeatElement(0, count: 4 - field.count)
             } else {
