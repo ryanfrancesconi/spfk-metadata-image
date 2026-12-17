@@ -70,10 +70,19 @@ public enum ImageXMP {
 
     /// Reads every field this package supports in one pass - one file open, one metadata copy.
     public static func readMetadata(from url: URL) throws -> XMPMetadata {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            throw ImageXMPError.sourceCreationFailed(url)
+        }
+
+        return try readMetadata(from: source, url: url)
+    }
+
+    /// ``readMetadata(from:)`` through a source the caller opened on `url`. ImageIO parses the XMP
+    /// once per source, so a later `CGImageSourceCopyPropertiesAtIndex` on the same source is free
+    /// of a second parse.
+    public static func readMetadata(from source: CGImageSource, url: URL) throws -> XMPMetadata {
         // A source is created for a file it cannot read; only its status says the read failed.
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              CGImageSourceGetStatus(source) == .statusComplete
-        else {
+        guard CGImageSourceGetStatus(source) == .statusComplete else {
             throw ImageXMPError.sourceCreationFailed(url)
         }
 
