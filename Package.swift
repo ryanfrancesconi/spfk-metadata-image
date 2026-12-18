@@ -31,6 +31,7 @@ let package = Package(
                 "SPFKMetadataImage",
                 .product(name: "SPFKBase", package: "spfk-base"),
                 .product(name: "SPFKTesting", package: "spfk-testing"),
+                .product(name: "SPFKBaseTesting", package: "spfk-base"),
                 .product(name: "libwebp", package: "spfk-webp"),
             ]
         ),
